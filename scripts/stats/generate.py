@@ -45,6 +45,37 @@ def today_madrid():
         return datetime.now(timezone.utc).date()
 
 
+TOKEN_EXPIRY_WARN_DAYS = 14
+_token_expiry_reported = False
+
+
+def check_token_expiry(header, now=None):
+    """Log the token's expiry once per run and annotate the run when it is close.
+
+    GitHub sends the header only for tokens with an expiry date, formatted as
+    "2026-12-07 14:00:00 UTC". Returns the days left, or None without a date.
+    """
+    global _token_expiry_reported
+    if _token_expiry_reported:
+        return None
+    _token_expiry_reported = True
+    if not header:
+        LOG.info("token expiry: none reported (token without expiry date)")
+        return None
+    try:
+        expires = datetime.strptime(header.strip(), "%Y-%m-%d %H:%M:%S %Z").replace(tzinfo=timezone.utc)
+    except ValueError:
+        LOG.warning("token expiry header unparseable value=%r", header)
+        return None
+    days_left = (expires - (now or datetime.now(timezone.utc))).days
+    LOG.info("token expiry=%s days_left=%d", expires.isoformat(), days_left)
+    if days_left < TOKEN_EXPIRY_WARN_DAYS:
+        # Workflow command: shows as a warning annotation on the run page.
+        print(f"::warning::METRICS_TOKEN expires on {expires.date().isoformat()} "
+              f"({days_left} days left); replace the secret before then", flush=True)
+    return days_left
+
+
 def graphql(token, query, variables=None):
     """Retry transport failures only; response bodies and queries are never logged."""
     request = urllib.request.Request(
@@ -57,6 +88,7 @@ def graphql(token, query, variables=None):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 LOG.info("graphql status=%s rate_limit=%s remaining=%s reset=%s", response.status, response.headers.get("X-RateLimit-Limit"), response.headers.get("X-RateLimit-Remaining"), response.headers.get("X-RateLimit-Reset"))
+                check_token_expiry(response.headers.get("GitHub-Authentication-Token-Expiration"))
                 payload = json.load(response)
             if payload.get("errors"):
                 # API messages may contain repository identifiers or token fragments.
@@ -71,6 +103,10 @@ def graphql(token, query, variables=None):
             return payload["data"]
         except urllib.error.HTTPError as exc:
             LOG.warning("graphql HTTP status=%d remaining=%s reset=%s", exc.code, exc.headers.get("X-RateLimit-Remaining"), exc.headers.get("X-RateLimit-Reset"))
+            if exc.code == 401:
+                LOG.error("METRICS_TOKEN rejected with HTTP 401: the token expired or was revoked; "
+                          "create a new classic token (repo, read:user) and replace the METRICS_TOKEN secret")
+                raise ValueError("METRICS_TOKEN rejected (HTTP 401)") from None
             if exc.code != 429 and not 500 <= exc.code <= 599:
                 raise ValueError("GraphQL HTTP request rejected") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
