@@ -131,7 +131,7 @@ def fetch(today):
     LOG.info("fetch entry")
     token = os.environ.get("METRICS_TOKEN")
     if not token:
-        raise ValueError("METRICS_TOKEN is required without --fixture")
+        raise ValueError("METRICS_TOKEN is empty: the METRICS_TOKEN2 repository Actions secret is missing or not visible to this workflow")
     viewer = graphql(token, "query { viewer { login createdAt } }")["viewer"]
     if viewer["login"].casefold() != LOGIN.casefold():
         raise ValueError("Token viewer does not match required account")
