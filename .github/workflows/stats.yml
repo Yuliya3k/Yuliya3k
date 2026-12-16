@@ -23,12 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # METRICS_TOKEN: classic token with repo + read:user, so private
+      # METRICS_TOKEN2 secret: classic token with repo + read:user, so private
       # repositories count. The generator never prints or renders a
       # repository name: the logs of this public repository are public.
       - name: Generate stats cards
         env:
-          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN2 }}
         run: python3 scripts/stats/generate.py --out stats
 
       - name: Check public text

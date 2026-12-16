@@ -71,7 +71,7 @@ def check_token_expiry(header, now=None):
     LOG.info("token expiry=%s days_left=%d", expires.isoformat(), days_left)
     if days_left < TOKEN_EXPIRY_WARN_DAYS:
         # Workflow command: shows as a warning annotation on the run page.
-        print(f"::warning::METRICS_TOKEN expires on {expires.date().isoformat()} "
+        print(f"::warning::The METRICS_TOKEN2 secret expires on {expires.date().isoformat()} "
               f"({days_left} days left); replace the secret before then", flush=True)
     return days_left
 
@@ -105,7 +105,7 @@ def graphql(token, query, variables=None):
             LOG.warning("graphql HTTP status=%d remaining=%s reset=%s", exc.code, exc.headers.get("X-RateLimit-Remaining"), exc.headers.get("X-RateLimit-Reset"))
             if exc.code == 401:
                 LOG.error("METRICS_TOKEN rejected with HTTP 401: the token expired or was revoked; "
-                          "create a new classic token (repo, read:user) and replace the METRICS_TOKEN secret")
+                          "create a new classic token (repo, read:user) and replace the METRICS_TOKEN2 secret")
                 raise ValueError("METRICS_TOKEN rejected (HTTP 401)") from None
             if exc.code != 429 and not 500 <= exc.code <= 599:
                 raise ValueError("GraphQL HTTP request rejected") from None
